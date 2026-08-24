@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OCC Live Overlay</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/overlay.css" />
+    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+    <script src="/vendor/leaflet/leaflet.js"></script>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="guest-well" aria-hidden="true">
+        <span>VDO.Ninja · gjester vises her i OBS</span>
+      </div>
+      <section class="sponsors is-empty" data-module="sponsors" id="sponsors">
+        <div class="sponsor-stage" id="sponsor-stage"></div>
+      </section>
+      <header class="top">
+        <section class="card clock" data-module="clock">
+          <p class="eyebrow" id="clock-label">Løpstid</p>
+          <p class="mega" id="clock">00:00:00</p>
+          <p class="sub" id="clock-sub"></p>
+        </section>
+        <p class="watch-race" id="watch-race">OCC 2026</p>
+        <div class="brand">
+          <img src="/brand/fokkasfalt.png" alt="Føkk Asfalt" width="400" height="246" />
+        </div>
+        <p class="watch-party" id="watch-party">Watch party</p>
+        <section class="card scene-banner">
+          <p class="eyebrow" id="nordics-eyebrow">OCC · Nordisk stilling</p>
+          <p class="scene-heading">Battle of the Nordics</p>
+          <p class="sub">🇫🇮 🇳🇴 🇸🇪 🇮🇸 🇩🇰</p>
+        </section>
+      </header>
+
+      <section class="card leaderboard" data-module="leaderboard">
+        <div class="boards">
+          <div>
+            <div class="board-head">
+              <p class="eyebrow" id="board-women-label">Kvinner</p>
+              <p class="race-tag" id="board-title">Stilling</p>
+            </div>
+            <ol id="board-women"></ol>
+          </div>
+          <div>
+            <div class="board-head">
+              <p class="eyebrow" id="board-men-label">Herrer</p>
+            </div>
+            <ol id="board"></ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="card race-map" data-module="map">
+        <div class="map-head">
+          <div>
+            <p class="eyebrow">Kart</p>
+            <p class="profile-title" id="map-title">Løype</p>
+          </div>
+          <div class="legend">
+            <span class="swatch leader legend-overall"></span><span class="legend-overall">Leder</span>
+            <span class="swatch women legend-overall"></span><span class="legend-overall">Dameleder</span>
+            <span class="swatch no"></span> <span id="map-legend-focus">Norske</span>
+            <span class="swatch aid"></span> Post
+          </div>
+        </div>
+        <div class="race-map-canvas" id="race-map"></div>
+      </section>
+
+      <section class="card profile" data-module="profile">
+        <div class="profile-head">
+          <div>
+            <p class="eyebrow">Høydeprofil</p>
+            <p class="profile-title" id="profile-title">OCC · Orsières – Chamonix</p>
+          </div>
+          <div class="legend">
+            <span class="swatch leader legend-overall"></span><span class="legend-overall">Leder</span>
+            <span class="swatch women legend-overall"></span><span class="legend-overall">Dameleder</span>
+            <span class="swatch no"></span> <span id="legend-focus">Norske</span>
+            <span class="swatch aid"></span> Aid station
+          </div>
+        </div>
+        <div class="profile-chart" id="profile-chart"></div>
+        <ul class="norwegians" id="norwegians"></ul>
+      </section>
+    </div>
+    <script type="module" src="/overlay.js"></script>
+  </body>
+</html>

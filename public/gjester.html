@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VDO.Ninja gjester — Føkk Asfalt</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0a0a0a;
+        --surface: #141414;
+        --text: #fafafa;
+        --muted: #a3a3a3;
+        --line: rgba(255, 255, 255, 0.12);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 48px 24px 80px;
+        line-height: 1.5;
+      }
+      main { max-width: 720px; margin: 0 auto; }
+      h1 { font-size: 28px; margin: 0 0 8px; }
+      p, li { color: var(--muted); }
+      a { color: var(--text); }
+      label { display: block; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+      input, textarea {
+        width: 100%;
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        font: inherit;
+      }
+      textarea { min-height: 72px; resize: none; }
+      .row { display: flex; gap: 8px; align-items: stretch; }
+      .row input, .row textarea { flex: 1; }
+      button {
+        background: var(--text);
+        color: var(--bg);
+        border: 0;
+        border-radius: 12px;
+        padding: 0 16px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px 20px;
+        margin-top: 28px;
+      }
+      .card h2 { margin: 0 0 8px; font-size: 16px; }
+      .card strong { color: var(--text); }
+      code { color: var(--text); }
+      ol { padding-left: 20px; }
+      .warn {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px 16px;
+        color: var(--text);
+        margin: 20px 0 0;
+      }
+      label span { letter-spacing: 0; text-transform: none; font-weight: 400; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Virtuelle gjester</h1>
+      <p>
+        Én VDO.Ninja-scene i OBS. Gjestene åpner en lenke i Chrome. Når noen kommer eller går, legger mixer-en dem automatisk i rutenettet. Du trenger ikke bytte scene.
+      </p>
+
+      <p class="warn">
+        Regi-lenken skal aldri inn i OBS. Den viser kontrollsenteret (mute, kast ut, inviter). OBS skal bare ha scene-lenken under — den er tom til en gjest kobler på.
+      </p>
+
+      <label for="room">Romnavn <span>(bare bokstaver og tall)</span></label>
+      <input id="room" value="fokkasfaltocc" autocomplete="off" />
+
+      <label for="password">Passord (valgfritt, anbefalt)</label>
+      <input id="password" value="" autocomplete="off" />
+
+      <div class="card">
+        <h2>1. Du (regi)</h2>
+        <p>Åpne denne i en vanlig nettleser, ikke i OBS. Her ser du alle som er inne, og kan mute/kaste ut.</p>
+        <div class="row">
+          <input id="director" readonly />
+          <button type="button" data-copy="director">Kopier</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Send til gjester</h2>
+        <p>De trenger bare Chrome. Kamera og mikrofon velges i nettleseren. Send samme lenke til alle.</p>
+        <div class="row">
+          <textarea id="guest" readonly></textarea>
+          <button type="button" data-copy="guest">Kopier</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. OBS Browser Source</h2>
+        <p>
+          Legg denne <strong>under</strong> overlayen. Størrelse <code>1390 × 416</code>, posisjon <code>X 40 / Y 232</code>.
+          Slå på Control audio via OBS.
+        </p>
+        <div class="row">
+          <textarea id="scene" readonly></textarea>
+          <button type="button" data-copy="scene">Kopier</button>
+        </div>
+        <ol>
+          <li>Bakgrunn / event-video (valgfritt)</li>
+          <li>VDO.Ninja-scenen (denne lenken)</li>
+          <li>Overlay <code>http://localhost:3000/overlay</code> (1920×1080)</li>
+        </ol>
+        <p>
+          1 gjest fyller feltet. 2 blir side om side. 3–4 blir rutenett. Tomt felt er bare gjennomsiktig — overlayen ligger igjen.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Lyd mellom gjestene</h2>
+        <p>Bruk VDO.Ninja til både bilde og lyd. Discord trengs ikke.</p>
+        <ol>
+          <li>Alle bruker <strong>hodetelefoner</strong>. Høyttaler gir ekko.</li>
+          <li>Gjestene slår på mikrofon i Chrome når de åpner gjestelenken. Da hører de hverandre i rommet.</li>
+          <li>Du snakker med dem fra <strong>regi-fanen</strong>: slå på mikrofon der (headset-knappen nederst). Ikke bruk regi-lenken i OBS.</li>
+          <li>I OBS, på VDO-scenen: huk av <strong>Control audio via OBS</strong>. Da hører seerne gjestene.</li>
+          <li>I OBS Audio Mixer: la VDO-kilden være åpen, og pass på at den ikke er mutet.</li>
+          <li><strong>Ikke</strong> send OBS-miksen eller Virtual Camera-lyd tilbake til gjestene. Da hører de seg selv med delay.</li>
+        </ol>
+        <p>
+          Kort sagt: gjestene hører hverandre i VDO, seerne hører det samme via OBS, og ingen skal få hele streamen i øret på vei tilbake.
+        </p>
+      </div>
+
+      <p><a href="/">Tilbake</a> · <a href="/preview?year=2025">Forhåndsvis overlay med gjestesone</a></p>
+    </main>
+    <script>
+      const roomEl = document.getElementById("room");
+      const passwordEl = document.getElementById("password");
+
+      function sanitizeRoom(value) {
+        return value.trim().toLowerCase().replace(/[^a-z0-9]/g, "") || "fokkasfaltocc";
+      }
+
+      function build() {
+        const room = sanitizeRoom(roomEl.value);
+        if (roomEl.value && roomEl.value !== room) roomEl.value = room;
+        const password = passwordEl.value.trim();
+        const auth = password ? `&password=${encodeURIComponent(password)}` : "";
+        document.getElementById("director").value = `https://vdo.ninja/?director=${room}${auth}`;
+        document.getElementById("guest").value = `https://vdo.ninja/?room=${room}${auth}&push&webcam`;
+        document.getElementById("scene").value =
+          `https://vdo.ninja/?scene&room=${room}${auth}&cleanoutput&transparent&cover`;
+      }
+
+      roomEl.addEventListener("change", build);
+      passwordEl.addEventListener("input", build);
+      document.querySelectorAll("[data-copy]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const id = button.getAttribute("data-copy");
+          await navigator.clipboard.writeText(document.getElementById(id).value);
+          button.textContent = "Kopiert";
+          setTimeout(() => (button.textContent = "Kopier"), 1200);
+        });
+      });
+      build();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "occ-live-stream",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OBS overlay for UTMB OCC live commentary",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OCC Live Overlay</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+        background: #0a0a0a;
+        color: #fafafa;
+        font-family: Inter, system-ui, sans-serif;
+        padding: 48px;
+        line-height: 1.5;
+      }
+      a { color: #fafafa; }
+      code { background: #1b2436; padding: 2px 6px; border-radius: 6px; }
+      li { margin: 8px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>OCC Live Overlay</h1>
+    <p>Bruk disse URL-ene som Browser Source i OBS (1920×1080, gjennomsiktig).</p>
+    <ul>
+      <li><a href="/overlay?race=ptl">PTL 2026 — resultater (test nå)</a></li>
+      <li><a href="/nordics?race=ptl">PTL 2026 — Battle of the Nordics</a></li>
+      <li><a href="/kart?race=ptl">PTL 2026 — kart</a></li>
+      <li><a href="/overlay">OCC 2026 — resultater</a></li>
+      <li><a href="/nordics">OCC 2026 — Battle of the Nordics</a></li>
+      <li><a href="/kart">OCC 2026 — kart</a></li>
+      <li><a href="/overlay?module=profile">Kun høydeprofil</a></li>
+      <li><a href="/overlay?module=leaderboard">Kun leaderboard</a></li>
+      <li><a href="/overlay?module=clock">Kun klokke</a></li>
+      <li><a href="/overlay?module=sponsors">Kun sponsorer</a></li>
+      <li><a href="/overlay?module=map&amp;race=ptl">Kun kart</a></li>
+      <li><a href="/gjester">VDO.Ninja gjester</a></li>
+      <li><a href="/preview?year=2025">Forhåndsvis 2025 — resultater</a></li>
+      <li><a href="/preview?year=2025&amp;scene=nordics">Forhåndsvis 2025 — Nordics</a></li>
+    </ul>
+    <p>Sponsorlogoer: legg PNG-filer i <code>public/sponsors/</code> (f.eks. <code>01-hoka.png</code>, <code>02-norrona.png</code>). De roterer øverst til høyre hvert 8. sekund, sammen med sanntidsvær for Chamonix.</p>
+  </body>
+</html>
