@@ -270,8 +270,12 @@ body[data-preview="1"] .guest-well span {
 .clock {
   position: relative;
   z-index: 2;
-  width: 340px;
+  width: 400px;
   padding: 18px 26px 20px;
+}
+
+.clock .mega {
+  white-space: nowrap;
 }
 
 .scene-banner {
