@@ -191,14 +191,14 @@ function renderChips() {
   $("norwegians").innerHTML = runners
     .map((runner) => {
       const sexPlace = runner.sex === "F" && runner.sexRank ? `K${runner.sexRank}` : "";
-      const overall = runner.rank ? `#${runner.rank}` : runner.index ? `idx ${runner.index}` : "";
+      const overall = runner.rank ? `#${runner.rank}` : "";
       const place = [sexPlace, overall].filter(Boolean).join(" · ");
       const where = checkpointLabel(runner.lastCheckpoint) || statusLabel(runner.status) || "start";
       const km = runner.distanceM != null ? `${formatKm(runner.distanceM / 1000)} km` : "";
       const time = runner.raceTime || "";
       const flag = isNordics ? flagsFor(runner) : "";
       return `<li class="${runner.isFinisher ? "done" : ""}">
-        <span class="chip-rank">${place}</span>
+        ${place ? `<span class="chip-rank">${place}</span>` : ""}
         <strong>${flag ? `${flag} ` : ""}${runner.name}</strong>
         <span>${[time, km, where].filter(Boolean).join(" · ")}</span>
       </li>`;
@@ -484,26 +484,18 @@ function ensureLiveMap(canvas) {
   liveMap.createPane("hillshade");
   liveMap.getPane("hillshade").style.zIndex = 250;
   liveMap.getPane("hillshade").style.pointerEvents = "none";
-  liveMap.createPane("place-labels");
-  liveMap.getPane("place-labels").style.zIndex = 350;
-  liveMap.getPane("place-labels").style.pointerEvents = "none";
   liveMap.createPane("route");
   liveMap.getPane("route").style.zIndex = 450;
 
   L.tileLayer("/tiles/imagery/{z}/{y}/{x}", {
     maxZoom: 17,
+    className: "map-sat-tiles",
     attribution: "Esri",
   }).addTo(liveMap);
   L.tileLayer("/tiles/hillshade/{z}/{y}/{x}", {
     maxZoom: 16,
     pane: "hillshade",
     opacity: 0.42,
-    attribution: "",
-  }).addTo(liveMap);
-  L.tileLayer("/tiles/places/{z}/{y}/{x}", {
-    maxZoom: 16,
-    pane: "place-labels",
-    opacity: 0.9,
     attribution: "",
   }).addTo(liveMap);
 
@@ -593,7 +585,7 @@ function renderMap() {
         fillOpacity: 0.9,
       }).addTo(liveMapOverlays);
       if (labeled) {
-        mark.bindTooltip(point.shortName, {
+        mark.bindTooltip(checkpointLabel(point.shortName) || point.shortName, {
           permanent: true,
           direction: index === checkpoints.length - 1 ? "left" : "bottom",
           className: "map-aid-label",
