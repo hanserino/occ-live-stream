@@ -12,6 +12,11 @@ const DEFAULT_RACE = process.env.RACE || "occ";
 
 const app = express();
 app.disable("x-powered-by");
+
+app.get("/media", (_req, res) => {
+  res.sendFile(join(ROOT, "public/overlay.html"));
+});
+
 app.use(express.static(join(ROOT, "public")));
 
 function parseOptions(query) {
@@ -98,7 +103,7 @@ app.get("/tiles/:layer/:z/:y/:x", async (req, res) => {
   }
 });
 
-app.get(["/overlay", "/preview", "/nordics", "/kart"], (_req, res) => {
+app.get(["/overlay", "/preview", "/nordics", "/kart", "/worst-case", "/worstcase"], (_req, res) => {
   res.sendFile(join(ROOT, "public/overlay.html"));
 });
 
@@ -111,6 +116,8 @@ app.listen(PORT, () => {
   console.log(`OBS Scene 1:          http://localhost:${PORT}/overlay`);
   console.log(`OBS Scene 2 Nordics:  http://localhost:${PORT}/nordics`);
   console.log(`Kart-modul:           http://localhost:${PORT}/kart`);
+  console.log(`Worst case:           http://localhost:${PORT}/worst-case`);
+  console.log(`Media-scene:          http://localhost:${PORT}/media`);
   console.log(`PTL-test:            http://localhost:${PORT}/overlay?race=ptl`);
   console.log(`PTL Nordics:         http://localhost:${PORT}/nordics?race=ptl`);
 });

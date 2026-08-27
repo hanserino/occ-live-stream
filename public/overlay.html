@@ -10,13 +10,12 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/overlay.css" />
+    <link rel="stylesheet" href="/overlay.css?v=worst-case-sponsors" />
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
     <script src="/vendor/leaflet/leaflet.js"></script>
   </head>
   <body>
     <div class="stage">
-      <div class="stage-bg" aria-hidden="true"></div>
       <div class="sky" aria-hidden="true">
         <div class="sky-layer sky-far">
           <div class="sky-shift">
@@ -37,9 +36,18 @@
           </div>
         </div>
       </div>
-      <div class="guest-well" aria-hidden="true">
-        <span>VDO.Ninja · gjester vises her i OBS</span>
-      </div>
+      <section class="card media-well" data-module="media" aria-hidden="true">
+        <div class="media-window" id="media-window">
+          <span>Bilder og video · 16:9 · OBS Media Source 1358×764 · X 56 / Y 248</span>
+          <img id="media-image" alt="" hidden />
+          <video id="media-video" hidden playsinline loop autoplay></video>
+        </div>
+      </section>
+      <section class="card guest-well" data-module="guests" aria-hidden="true">
+        <div class="guest-window">
+          <span>VDO.Ninja · gjester vises her i OBS</span>
+        </div>
+      </section>
       <section class="sponsors is-empty" data-module="sponsors" id="sponsors">
         <div class="sponsor-stage" id="sponsor-stage"></div>
       </section>
@@ -54,8 +62,7 @@
           <img src="/brand/fokkasfalt.png" alt="Føkk Asfalt" width="400" height="246" />
         </div>
         <p class="watch-party" id="watch-party">Watch party</p>
-        <section class="card scene-banner">
-          <p class="eyebrow" id="nordics-eyebrow">OCC · Nordisk stilling</p>
+        <section class="scene-banner">
           <p class="scene-heading">Battle of the Nordics</p>
           <p class="sub">🇫🇮 🇳🇴 🇸🇪 🇮🇸 🇩🇰</p>
         </section>
@@ -88,7 +95,7 @@
           <div class="legend">
             <span class="swatch leader legend-overall"></span><span class="legend-overall">Leder</span>
             <span class="swatch women legend-overall"></span><span class="legend-overall">Dameleder</span>
-            <span class="swatch no"></span> <span id="map-legend-focus">Norske</span>
+            <span class="legend-map-focus"><span class="swatch no"></span> <span id="map-legend-focus">Norske</span></span>
             <span class="swatch aid"></span> Post
           </div>
         </div>
@@ -104,14 +111,18 @@
           <div class="legend">
             <span class="swatch leader legend-overall"></span><span class="legend-overall">Leder</span>
             <span class="swatch women legend-overall"></span><span class="legend-overall">Dameleder</span>
-            <span class="swatch no"></span> <span id="legend-focus">Norske</span>
+            <span class="legend-tracked"><span class="swatch no"></span> <span id="legend-focus">Norske</span></span>
             <span class="swatch aid"></span> Aid station
           </div>
         </div>
         <div class="profile-chart" id="profile-chart"></div>
         <ul class="norwegians" id="norwegians"></ul>
       </section>
+
+      <section class="card nordic-ticker" id="nordic-ticker" hidden>
+        <div class="ticker-track" id="nordic-ticker-track"></div>
+      </section>
     </div>
-    <script type="module" src="/overlay.js"></script>
+    <script type="module" src="/overlay.js?v=worst-case-sponsors"></script>
   </body>
 </html>

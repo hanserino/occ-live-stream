@@ -22,9 +22,13 @@ async function utmbFetch(path, year) {
   return response.json();
 }
 
-export function rankingTypeFor(status) {
+export function rankingTypeFor(status, startDate) {
   if (status === "FINISHED") return "FINAL_RANKING";
-  if (status === "NOT_LAUNCHED") return "FAVORITE";
+  if (status === "NOT_LAUNCHED") {
+    const start = Date.parse(startDate || "");
+    if (Number.isFinite(start) && Date.now() >= start) return "PROGRESSIVE_RANKING";
+    return "FAVORITE";
+  }
   return "PROGRESSIVE_RANKING";
 }
 
@@ -63,11 +67,17 @@ export async function fetchAllRaceEntries(year, raceId) {
   const first = await fetchRunnerSearch(year, raceId, { limit: 50, page: 0 });
   const rows = [...(first.runners || [])];
   const total = first.totalRunners || rows.length;
-  const pages = Math.min(8, Math.ceil(total / 50));
-  for (let page = 1; page < pages; page += 1) {
-    const next = await fetchRunnerSearch(year, raceId, { limit: 50, page });
-    rows.push(...(next.runners || []));
-    if ((next.runners || []).length < 50) break;
+  const pages = Math.ceil(total / 50);
+  const BATCH = 8;
+  for (let page = 1; page < pages; page += BATCH) {
+    const chunk = [];
+    for (let nextPage = page; nextPage < Math.min(pages, page + BATCH); nextPage += 1) {
+      chunk.push(fetchRunnerSearch(year, raceId, { limit: 50, page: nextPage }));
+    }
+    const results = await Promise.all(chunk);
+    for (const next of results) {
+      rows.push(...(next.runners || []));
+    }
   }
   const unique = new Map();
   for (const runner of rows) {
@@ -85,4 +95,29 @@ export function fetchProgressive(year, raceId, { type, countryCode, sex, limit =
   params.set("limit", String(limit));
   params.set("page", String(page));
   return utmbFetch(`/races/${raceId}/progressive?${params}`, year);
+}
+
+export async function fetchProgressiveAll(year, raceId, { type, countryCode, sex } = {}) {
+  const first = await fetchProgressive(year, raceId, { type, countryCode, sex, limit: 50, page: 0 });
+  const rows = [...(first.runners || [])];
+  const total = first.totalRunner || 0;
+  const pages = total ? Math.ceil(total / 50) : 60;
+  const BATCH = 8;
+  for (let page = 1; page < pages; page += BATCH) {
+    const chunk = [];
+    const end = Math.min(pages, page + BATCH);
+    for (let nextPage = page; nextPage < end; nextPage += 1) {
+      chunk.push(fetchProgressive(year, raceId, { type, countryCode, sex, limit: 50, page: nextPage }));
+    }
+    const results = await Promise.all(chunk);
+    let short = false;
+    for (const next of results) {
+      const runners = next.runners || [];
+      if (!runners.length) short = true;
+      rows.push(...runners);
+      if (runners.length < 50) short = true;
+    }
+    if (short || (total && rows.length >= total)) break;
+  }
+  return rows;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fetchAllRaceEntries, fetchProgressive, fetchRace, fetchRaceStatic, fetchTrack, rankingTypeFor } from "./utmb-client.js";
+import { fetchAllRaceEntries, fetchProgressive, fetchProgressiveAll, fetchRace, fetchRaceStatic, fetchTrack, rankingTypeFor } from "./utmb-client.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NORWEGIANS_2026 = JSON.parse(readFileSync(join(ROOT, "data/norwegians-2026.json"), "utf8"));
@@ -223,6 +223,19 @@ function trackBounds(points) {
   };
 }
 
+function num(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function officialRaceTime(value) {
+  if (value == null || value === "") return null;
+  const text = String(value).trim();
+  if (!text || /^0+:0+(:0+)?$/.test(text)) return null;
+  return text;
+}
+
 function mapRunner(runner, lookup, extras = {}) {
   const info = runner.info || extras.info || {};
   const fullname = info.fullname || extras.fullname;
@@ -239,9 +252,9 @@ function mapRunner(runner, lookup, extras = {}) {
     index: info.index ?? extras.index ?? null,
     club: info.club || extras.club || null,
     photo: photoUrl(info.photo),
-    rank: runner.ranking?.scratch ?? extras.order ?? null,
-    sexRank: runner.ranking?.sex ?? extras.order ?? null,
-    raceTime: runner.raceTime || null,
+    rank: num(runner.ranking?.scratch),
+    sexRank: num(runner.ranking?.sex),
+    raceTime: officialRaceTime(runner.raceTime),
     gap: runner.diffToFirst || null,
     status: runner.status || extras.status || null,
     isFinisher: Boolean(runner.isFinisher),
@@ -256,20 +269,19 @@ function mapRunner(runner, lookup, extras = {}) {
 }
 
 function clockState(status, startDate, effectiveStartDate, leader) {
-  const startAt = effectiveStartDate || startDate;
   if (status === "FINISHED") {
-    return { mode: "final", startAt, officialTime: leader?.raceTime || null };
+    return { mode: "final", startAt: effectiveStartDate || startDate, officialTime: leader?.raceTime || null };
   }
-  if (status === "NOT_LAUNCHED" || !effectiveStartDate) {
-    return { mode: "countdown", startAt, officialTime: null };
+  if (status === "NOT_LAUNCHED") {
+    return { mode: "countdown", startAt: startDate || effectiveStartDate, officialTime: null };
   }
-  return { mode: "elapsed", startAt, officialTime: null };
+  return { mode: "elapsed", startAt: effectiveStartDate || startDate, officialTime: null };
 }
 
-function leaderboardTitle(status) {
+function leaderboardTitle(status, leader) {
   if (status === "FINISHED") return "Resultat";
   if (status === "NOT_LAUNCHED") return "Favoritter";
-  return "Stilling";
+  return leader?.lastCheckpoint || "Start";
 }
 
 const NORDIC_CODES = ["NO", "SE", "FI", "DK", "IS"];
@@ -289,10 +301,31 @@ function byPlace(a, b) {
   return (b.index || 0) - (a.index || 0);
 }
 
+function placeByBib(rows = []) {
+  const map = new Map();
+  for (let index = 0; index < rows.length; index += 1) {
+    const bib = rows[index]?.bib;
+    if (bib == null || map.has(bib)) continue;
+    map.set(bib, index + 1);
+  }
+  return map;
+}
+
+function withSexPlace(runner, menPlaces, womenPlaces) {
+  if (!runner) return runner;
+  const table = runner.sex === "F" || runner.sex === "X" ? womenPlaces : menPlaces;
+  if (table.has(runner.bib)) {
+    const sexRank = table.get(runner.bib);
+    return sexRank === runner.sexRank ? runner : { ...runner, sexRank };
+  }
+  if (runner.sexRank === 1 && table.size > 1) return { ...runner, sexRank: null };
+  return runner;
+}
+
 export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
   const race = await cached(`race:${year}:${raceId}`, 10_000, () => fetchRace(year, raceId));
   const raceStatic = await cached(`static:${year}:${raceId}`, 5 * 60_000, () => fetchRaceStatic(year, raceId));
-  const type = rankingTypeFor(race.status);
+  const type = rankingTypeFor(race.status, raceStatic.info?.startDate);
   const lookup = pointsById(raceStatic.points);
   const totalM = raceStatic.profile?.distance || 0;
   const longRace = totalM > 150_000;
@@ -311,45 +344,49 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
 
   const nordicFetches = NORDIC_CODES.map((countryCode) =>
     cached(`prog:${year}:${raceId}:${type}:${countryCode}`, 10_000, () =>
-      fetchProgressive(year, raceId, { type, countryCode, limit: 30 }),
+      fetchProgressive(year, raceId, { type, countryCode, limit: 50 }),
     ),
   );
 
-  const [overall, men, women, norwegiansProgressive, catalog, ...nordicByCountry] = await Promise.all([
+  const [overall, menRows, womenRows, norwegiansProgressive, catalog, ...nordicByCountry] = await Promise.all([
     cached(`prog:${year}:${raceId}:${type}:all`, 10_000, () =>
-      fetchProgressive(year, raceId, { type, limit: 12 }),
+      fetchProgressive(year, raceId, { type, limit: 15 }),
     ),
-    cached(`prog:${year}:${raceId}:${type}:H`, 10_000, () =>
-      fetchProgressive(year, raceId, { type, sex: "H", limit: 12 }),
+    cached(`progAll:${year}:${raceId}:${type}:H`, 15_000, () =>
+      fetchProgressiveAll(year, raceId, { type, sex: "H" }),
     ),
-    cached(`prog:${year}:${raceId}:${type}:F`, 10_000, () =>
-      fetchProgressive(year, raceId, { type, sex: "F", limit: 12 }),
+    cached(`progAll:${year}:${raceId}:${type}:F`, 15_000, () =>
+      fetchProgressiveAll(year, raceId, { type, sex: "F" }),
     ),
     type === "FINAL_RANKING"
       ? cached(`prog:${year}:${raceId}:PROGRESSIVE_RANKING:NO`, 10_000, () =>
-          fetchProgressive(year, raceId, { type: "PROGRESSIVE_RANKING", countryCode: "NO", limit: 30 }),
+          fetchProgressive(year, raceId, { type: "PROGRESSIVE_RANKING", countryCode: "NO", limit: 50 }),
         )
       : Promise.resolve({ runners: [] }),
-    cached(`search:${year}:${raceId}`, 20_000, () => fetchAllRaceEntries(year, raceId)),
+    cached(`search:${year}:${raceId}`, 60_000, () => fetchAllRaceEntries(year, raceId)),
     ...nordicFetches,
   ]);
 
-  const catalogMapped = catalog.map((runner, index) => mapRunner(runner, lookup, { order: index + 1 }));
+  const menPlaces = placeByBib(menRows);
+  const womenPlaces = placeByBib(womenRows);
+  const pin = (runner) => withSexPlace(runner, menPlaces, womenPlaces);
+
+  const catalogMapped = catalog.map((runner, index) => pin(mapRunner(runner, lookup, { order: index + 1 })));
   const teamRace = raceId === "ptl" || catalogMapped.some((runner) => runner.teamMembers?.length > 0);
   const scratchSource = (overall.runners || []).length ? overall.runners : catalog;
-  const scratch = scratchSource.map((runner, index) => mapRunner(runner, lookup, { order: index + 1 }));
-  const menBoard = (men.runners || []).length
-    ? men.runners.map((runner, index) => mapRunner(runner, lookup, { order: index + 1 }))
+  const scratch = scratchSource.map((runner, index) => pin(mapRunner(runner, lookup, { order: index + 1 })));
+  const menBoard = menRows.length
+    ? menRows.slice(0, 10).map((runner, index) => pin(mapRunner(runner, lookup, { order: index + 1 })))
     : teamRace
       ? catalogMapped
       : catalogMapped.filter((runner) => runner.sex === "H");
-  const womenBoard = (women.runners || []).length
-    ? women.runners.map((runner, index) => mapRunner(runner, lookup, { order: index + 1 }))
+  const womenBoard = womenRows.length
+    ? womenRows.slice(0, 10).map((runner, index) => pin(mapRunner(runner, lookup, { order: index + 1 })))
     : catalogMapped.filter((runner) => (teamRace ? runner.sex === "F" || runner.sex === "X" : runner.sex === "F"));
   const fallbackLeader = (race.homeScratch || [])[0];
   const fallbackWomen = (race.homeFemale || [])[0];
-  const leader = scratch[0] || menBoard[0] || (fallbackLeader ? mapRunner(fallbackLeader, lookup) : null);
-  const womenLeader = womenBoard[0] || (fallbackWomen ? mapRunner(fallbackWomen, lookup) : null);
+  const leader = pin(scratch[0] || menBoard[0] || (fallbackLeader ? mapRunner(fallbackLeader, lookup) : null));
+  const womenLeader = pin(womenBoard[0] || (fallbackWomen ? mapRunner(fallbackWomen, lookup) : null));
 
   const norwegiansLive = nordicByCountry[NORDIC_CODES.indexOf("NO")] || { runners: [] };
   const liveByBib = new Map(
@@ -358,6 +395,12 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
       runner,
     ]),
   );
+  for (const runner of catalog) {
+    if (runner.bib == null || liveByBib.has(runner.bib)) continue;
+    const codes = parseCountryCodes(runner.info?.countryCode);
+    if (!codes.includes("NO")) continue;
+    liveByBib.set(runner.bib, runner);
+  }
   const known = year === 2026 && raceId === "occ" ? NORWEGIANS_2026 : [];
   const norwegianBibs = new Set([
     ...known.map((runner) => runner.bib),
@@ -368,9 +411,9 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
     .map((bib) => {
       const live = liveByBib.get(bib);
       const seed = known.find((runner) => runner.bib === bib);
-      if (live) return mapRunner(live, lookup, seed || {});
+      if (live) return pin(mapRunner(live, lookup, seed || {}));
       if (seed) {
-        return {
+        return pin({
           bib: seed.bib,
           name: displayName(seed.fullname),
           lastName: lastName(seed.fullname),
@@ -390,7 +433,7 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
           distanceM: race.status === "NOT_LAUNCHED" ? 0 : null,
           lastCheckpoint: race.status === "NOT_LAUNCHED" ? "Start" : null,
           teamMembers: [],
-        };
+        });
       }
       return null;
     })
@@ -401,7 +444,7 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
   const nordicSeen = new Set();
   for (const result of nordicByCountry) {
     for (const runner of result.runners || []) {
-      const mapped = mapRunner(runner, lookup);
+      const mapped = pin(mapRunner(runner, lookup));
       if (!mapped.bib || nordicSeen.has(mapped.bib)) continue;
       nordicSeen.add(mapped.bib);
       nordicsAll.push(mapped);
@@ -480,6 +523,6 @@ export async function buildOverlayState({ year = 2026, raceId = "occ" } = {}) {
     },
     leaderboard: menBoard.slice(0, 10).map(geo),
     women: womenBoard.slice(0, 10).map(geo),
-    leaderboardTitle: leaderboardTitle(race.status),
+    leaderboardTitle: leaderboardTitle(race.status, leader),
   };
 }

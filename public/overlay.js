@@ -9,13 +9,63 @@ const isMap =
   params.get("module") === "map" ||
   params.get("scene") === "map" ||
   location.pathname.replace(/\/$/, "").endsWith("/kart");
+const isMedia =
+  params.get("module") === "media" ||
+  params.get("scene") === "media" ||
+  location.pathname.replace(/\/$/, "").endsWith("/media");
+const isWorstCase =
+  params.get("scene") === "worst-case" ||
+  params.get("scene") === "worstcase" ||
+  /\/worst-?case$/.test(location.pathname.replace(/\/$/, ""));
 
-document.body.dataset.module = moduleName;
-document.body.dataset.scene = isNordics ? "nordics" : isMap ? "map" : "race";
+document.body.dataset.module = isMedia && moduleName === "media" ? "all" : moduleName;
+document.body.dataset.scene = isWorstCase
+  ? "worst-case"
+  : isNordics
+    ? "nordics"
+    : isMap
+      ? "map"
+      : isMedia
+        ? "media"
+        : "race";
 if (isPreview) document.body.dataset.preview = "1";
 
 const $ = (id) => document.getElementById(id);
 if ($("watch-race")) $("watch-race").textContent = `${raceId.toUpperCase()} ${year}`;
+
+const VIDEO_SRC = /\.(mp4|webm|ogg|mov)(\?|$)/i;
+
+function mediaSrc() {
+  const file = params.get("file");
+  if (file) {
+    const name = file.split(/[/\\]/).pop();
+    if (name && !name.startsWith(".")) return `/media/${encodeURIComponent(name)}`;
+  }
+  const src = params.get("src");
+  return src || null;
+}
+
+function mountMedia() {
+  const src = mediaSrc();
+  const well = document.querySelector(".media-well");
+  const img = $("media-image");
+  const video = $("media-video");
+  if (!isMedia || !well || !src || !img || !video) return;
+  well.classList.add("has-src");
+  if (VIDEO_SRC.test(src)) {
+    video.src = src;
+    video.hidden = false;
+    video.play().catch(() => {
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+    return;
+  }
+  img.src = src;
+  img.hidden = false;
+}
+
+mountMedia();
 
 let state = null;
 
@@ -55,18 +105,42 @@ function statusLabel(status) {
   return null;
 }
 
+function outPlace(status) {
+  const code = String(status || "").trim().toLowerCase();
+  if (code === "a" || code === "dnf") return "DNF";
+  if (code === "nl" || code === "dns" || code === "ns") return "DNS";
+  return null;
+}
+
+function clockFromFallback() {
+  const startAt = raceId === "occ" ? "2026-08-27T06:15:00.000Z" : null;
+  if (!startAt) return null;
+  const start = Date.parse(startAt);
+  if (!Number.isFinite(start)) return null;
+  return { mode: Date.now() >= start ? "elapsed" : "countdown", startAt };
+}
+
+function activeClock() {
+  if (state?.clock?.startAt) return state.clock;
+  if (isWorstCase) return clockFromFallback();
+  return null;
+}
+
 function tickClock() {
-  if (!state?.clock?.startAt) {
-    $("clock").textContent = "00:00:00";
+  const clockEl = $("clock");
+  if (!clockEl) return;
+  const clock = activeClock();
+  if (!clock?.startAt) {
+    clockEl.textContent = "00:00:00";
     return;
   }
 
-  const start = Date.parse(state.clock.startAt);
+  const start = Date.parse(clock.startAt);
   const now = Date.now();
 
-  if (state.clock.mode === "countdown") {
+  if (clock.mode === "countdown") {
     $("clock-label").textContent = "Start om";
-    $("clock").textContent = formatClock((start - now) / 1000);
+    clockEl.textContent = formatClock((start - now) / 1000);
     $("clock-sub").textContent = new Date(start).toLocaleString("no-NO", {
       weekday: "short",
       day: "numeric",
@@ -78,15 +152,15 @@ function tickClock() {
     return;
   }
 
-  if (state.clock.mode === "final") {
+  if (clock.mode === "final") {
     $("clock-label").textContent = "Vinnertid";
-    $("clock").textContent = state.clock.officialTime || formatClock((now - start) / 1000);
+    clockEl.textContent = clock.officialTime || formatClock((now - start) / 1000);
     $("clock-sub").textContent = "Løpet er ferdig";
     return;
   }
 
   $("clock-label").textContent = "Løpstid";
-  $("clock").textContent = formatClock((now - start) / 1000);
+  clockEl.textContent = formatClock((now - start) / 1000);
   $("clock-sub").textContent = "";
 }
 
@@ -101,9 +175,18 @@ function parseClockSeconds(value) {
   if (!value) return null;
   const parts = String(value).trim().split(":").map(Number);
   if (!parts.length || parts.some((part) => Number.isNaN(part))) return null;
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  return parts[0];
+  let total = 0;
+  if (parts.length === 3) total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  else if (parts.length === 2) total = parts[0] * 60 + parts[1];
+  else total = parts[0];
+  return total > 0 ? total : null;
+}
+
+function officialRaceTime(value) {
+  if (!value) return null;
+  const text = String(value).trim();
+  if (!text || parseClockSeconds(text) == null) return null;
+  return text;
 }
 
 function formatGap(totalSeconds) {
@@ -117,32 +200,39 @@ function formatGap(totalSeconds) {
 }
 
 function gapBehindLeader(runner, leader) {
-  const leaderTime = parseClockSeconds(leader?.raceTime);
+  if (!runner || !leader) return null;
+  const leaderTime = parseClockSeconds(leader.raceTime);
   const runnerTime = parseClockSeconds(runner.raceTime);
   if (leaderTime != null && runnerTime != null && runnerTime >= leaderTime) {
     return runnerTime - leaderTime;
   }
-  const leaderGap = parseClockSeconds(leader?.gap) ?? 0;
+  const leaderGap = parseClockSeconds(leader.gap);
   const runnerGap = parseClockSeconds(runner.gap);
-  if (runnerGap != null && runnerGap > leaderGap) return runnerGap - leaderGap;
+  if (runnerGap == null) return null;
+  if (leaderGap != null) {
+    if (runnerGap > leaderGap) return runnerGap - leaderGap;
+    return null;
+  }
+  if (leader.bib != null && leader.bib === state?.leader?.bib) return runnerGap;
   return null;
 }
 
 function boardTime(runner, index, leader) {
-  if (index === 0) return runner.raceTime || checkpointLabel(runner.lastCheckpoint) || "–";
-  const gap = gapBehindLeader(runner, leader);
-  if (gap != null) return gap === 0 ? runner.raceTime || checkpointLabel(runner.lastCheckpoint) || "–" : formatGap(gap);
+  const time = officialRaceTime(runner.raceTime);
+  if (index === 0) return time || checkpointLabel(runner.lastCheckpoint) || "–";
+  const gap = gapBehindLeader({ ...runner, raceTime: time }, { ...leader, raceTime: officialRaceTime(leader?.raceTime) });
+  if (gap != null) return gap === 0 ? time || checkpointLabel(runner.lastCheckpoint) || "–" : formatGap(gap);
   return checkpointLabel(runner.lastCheckpoint) || "–";
 }
 
-function boardRow(runner, index, { useSexRank = false, leader = null } = {}) {
+function boardRow(runner, index, { leader = null } = {}) {
   const classes = [
     index === 0 ? "is-leader" : "",
     runner.country === "NO" || runner.countries?.includes("NO") ? "is-no" : "",
   ]
     .filter(Boolean)
     .join(" ");
-  const place = useSexRank ? runner.sexRank || index + 1 : runner.rank || index + 1;
+  const place = index + 1;
   const flag = flagsFor(runner);
   return `<li class="${classes}">
     <span class="pos">${place}</span>
@@ -154,6 +244,7 @@ function boardRow(runner, index, { useSexRank = false, leader = null } = {}) {
 }
 
 const BOARD_LIMIT = 10;
+const NORDICS_BOARD_LIMIT = 8;
 
 function watchRaceLabel() {
   const code = String(state?.raceId || raceId || "occ").toUpperCase();
@@ -170,18 +261,16 @@ function renderBoard() {
   const teamRace = Boolean(state.race?.teamRace);
   $("board-women-label").textContent = teamRace ? "Mixed / kvinner" : "Kvinner";
   $("board-men-label").textContent = teamRace ? "Lag" : "Herrer";
-  if ($("nordics-eyebrow")) {
-    $("nordics-eyebrow").textContent = `${state.race?.name || "OCC"} · Nordisk stilling`;
-  }
   const men = isNordics ? state.nordics?.men || [] : state.leaderboard || [];
   const women = isNordics ? state.nordics?.women || [] : state.women || [];
+  const limit = isNordics ? NORDICS_BOARD_LIMIT : BOARD_LIMIT;
   $("board").innerHTML = men
-    .slice(0, BOARD_LIMIT)
+    .slice(0, limit)
     .map((runner, index) => boardRow(runner, index, { leader: men[0] }))
     .join("");
   $("board-women").innerHTML = women
-    .slice(0, BOARD_LIMIT)
-    .map((runner, index) => boardRow(runner, index, { useSexRank: true, leader: women[0] }))
+    .slice(0, limit)
+    .map((runner, index) => boardRow(runner, index, { leader: women[0] }))
     .join("");
 }
 
@@ -204,6 +293,200 @@ function renderChips() {
       </li>`;
     })
     .join("");
+}
+
+let tickerKey = "";
+
+function tickerFieldLeader(runner, role) {
+  if (role === "women" || runner?.sex === "F" || runner?.sex === "X") {
+    return state.womenLeader || state.women?.[0] || state.leader;
+  }
+  return state.leader;
+}
+
+function tickerPlace(runner) {
+  return outPlace(runner?.status) || runner?.sexRank || "–";
+}
+
+function tickerMeta(runner, fieldLeader, role) {
+  const bits = [];
+  const out = outPlace(runner.status);
+  if (role === "leader") bits.push("Herrer");
+  else if (role === "women") bits.push("Kvinner");
+  else if (!out) {
+    const gap = gapBehindLeader(runner, fieldLeader);
+    if (gap != null && gap > 0) bits.push(formatGap(gap));
+  }
+  if (!out && runner.distanceM != null) bits.push(`${formatKm(runner.distanceM / 1000)} km`);
+  const where = checkpointLabel(runner.lastCheckpoint);
+  if (out) {
+    if (where && where !== "Start") bits.push(where);
+  } else if (where) bits.push(where);
+  else if (!runner.sexRank && !runner.rank) bits.push("Start");
+  return bits.join(" · ");
+}
+
+function tickerCard(runner, { role = "runner" } = {}) {
+  const classes = [
+    "ticker-card",
+    role === "leader" || role === "women" ? "is-leader" : "",
+    runner.country === "NO" || runner.countries?.includes("NO") ? "is-no" : "",
+    outPlace(runner.status) ? "is-out" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const place = tickerPlace(runner);
+  const flag = flagsFor(runner);
+  return `<article class="${classes}">
+    <span class="pos">${place}</span>
+    <div class="who">
+      <strong>${flag ? `${flag} ` : ""}${runner.name}</strong>
+      <span>${tickerMeta(runner, tickerFieldLeader(runner, role), role)}</span>
+    </div>
+  </article>`;
+}
+
+function tickerLabel(text) {
+  return `<p class="ticker-label">${escapeXml(text)}</p>`;
+}
+
+function tickerPiece(item) {
+  if (item.type === "label") return tickerLabel(item.text);
+  return tickerCard(item.runner, item);
+}
+
+function tickerItems() {
+  const items = [];
+  if (isNordics) {
+    const fieldLeader = state.leader;
+    const nordics = [];
+    for (const runner of state.nordics?.all || []) {
+      if (fieldLeader && runner.bib != null && runner.bib === fieldLeader.bib) continue;
+      nordics.push({ type: "card", runner, role: "runner" });
+    }
+    if (fieldLeader) {
+      items.push({ type: "label", text: "Internasjonale ledere:" });
+      items.push({ type: "card", runner: fieldLeader, role: "leader" });
+    }
+    if (nordics.length) {
+      items.push({ type: "label", text: "Nordiske:" });
+      items.push(...nordics);
+    }
+    return items;
+  }
+
+  const menLeader = state.leader;
+  const womenLeader = state.womenLeader || state.women?.[0];
+  const leaders = [];
+  if (menLeader) leaders.push({ type: "card", runner: menLeader, role: "leader" });
+  if (womenLeader && womenLeader.bib !== menLeader?.bib) {
+    leaders.push({ type: "card", runner: womenLeader, role: "women" });
+  }
+  const skip = new Set([menLeader?.bib, womenLeader?.bib].filter((bib) => bib != null));
+  const norwegians = [];
+  for (const runner of state.norwegians || []) {
+    if (skip.has(runner.bib)) continue;
+    norwegians.push({ type: "card", runner, role: "runner" });
+  }
+  if (leaders.length) {
+    items.push({ type: "label", text: "Internasjonale ledere:" });
+    items.push(...leaders);
+  }
+  if (norwegians.length) {
+    items.push({ type: "label", text: "Nordmenn:" });
+    items.push(...norwegians);
+  }
+  return items;
+}
+
+function tickerIdentity(items) {
+  return `${isNordics ? "n" : "r"}|${items
+    .map((item) => (item.type === "label" ? `label:${item.text}` : `${item.role}:${item.runner.bib ?? ""}`))
+    .join("|")}`;
+}
+
+function syncTickerCard(el, runner, role) {
+  const classes = [
+    "ticker-card",
+    role === "leader" || role === "women" ? "is-leader" : "",
+    runner.country === "NO" || runner.countries?.includes("NO") ? "is-no" : "",
+    outPlace(runner.status) ? "is-out" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  el.className = classes;
+  const pos = el.querySelector(".pos");
+  const name = el.querySelector(".who strong");
+  const meta = el.querySelector(".who span");
+  const flag = flagsFor(runner);
+  if (pos) pos.textContent = tickerPlace(runner);
+  if (name) name.textContent = `${flag ? `${flag} ` : ""}${runner.name}`;
+  if (meta) meta.textContent = tickerMeta(runner, tickerFieldLeader(runner, role), role);
+}
+
+function syncTickerTrack(track, items) {
+  for (const set of track.querySelectorAll(".ticker-set")) {
+    [...set.children].forEach((el, index) => {
+      const item = items[index];
+      if (!item) return;
+      if (item.type === "label") {
+        if (el.classList.contains("ticker-label")) el.textContent = item.text;
+        return;
+      }
+      if (el.classList.contains("ticker-card")) syncTickerCard(el, item.runner, item.role);
+    });
+  }
+}
+
+function startTickerLoop(root, track, items) {
+  const set = track.querySelector(".ticker-set");
+  if (!set) return;
+  if (set.scrollWidth <= root.clientWidth + 16) return;
+  if (track.querySelectorAll(".ticker-set").length < 2) {
+    track.appendChild(set.cloneNode(true));
+  }
+  const shift = set.getBoundingClientRect().width;
+  if (!shift) return;
+  track.style.setProperty("--ticker-shift", `-${shift}px`);
+  track.style.setProperty("--ticker-s", `${Math.max(28, items.length * 3.6)}s`);
+  root.classList.add("is-marquee");
+}
+
+function mountTicker(root, track, items) {
+  const pieces = items.map((item) => tickerPiece(item)).join("");
+  root.classList.remove("is-marquee");
+  track.style.removeProperty("--ticker-shift");
+  track.innerHTML = `<div class="ticker-set">${pieces}</div>`;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => startTickerLoop(root, track, items));
+  });
+}
+
+function renderTicker() {
+  const root = $("nordic-ticker");
+  const track = $("nordic-ticker-track");
+  if (!root || !track) return;
+  if (isMedia || isWorstCase) {
+    root.hidden = true;
+    tickerKey = "";
+    return;
+  }
+
+  const items = tickerItems();
+  if (!items.length) {
+    root.hidden = true;
+    tickerKey = "";
+    return;
+  }
+
+  const identity = tickerIdentity(items);
+  if (identity === tickerKey && !root.hidden) {
+    syncTickerTrack(track, items);
+    return;
+  }
+  tickerKey = identity;
+  root.hidden = false;
+  mountTicker(root, track, items);
 }
 
 function polyline(samples, width, height, padLeft, padRight, padTop, padBottom) {
@@ -256,6 +539,83 @@ function profileLastName(marker) {
   return raw;
 }
 
+function profileLabelWidth(text, medal) {
+  return Math.ceil(String(text).length * 6.5) + (medal ? 16 : 0) + 10;
+}
+
+function boxesOverlap(a, b, pad = 3) {
+  return a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
+}
+
+function layoutProfileLabels(markers, mapX, mapY, profile, { width, padLeft, padRight }) {
+  const points = markers
+    .filter((marker) => marker.distanceM != null)
+    .map((marker) => {
+      const x = mapX(marker.distanceM);
+      const y = mapY(elevationAt(profile.samples, marker.distanceM)) - 2;
+      const text = profileLastName(marker);
+      const medal = marker.kind === "leader" || marker.kind === "women";
+      return { marker, x, y, text, medal, w: profileLabelWidth(text, medal), h: 14 };
+    })
+    .sort((a, b) => a.x - b.x || a.text.localeCompare(b.text, "no"));
+
+  const clusters = [];
+  for (const point of points) {
+    const last = clusters.at(-1);
+    if (last && Math.abs(point.x - last[0].x) < 30) last.push(point);
+    else clusters.push([point]);
+  }
+
+  const boxes = [];
+  const clampX = (lx, w) => Math.min(width - padRight - w / 2, Math.max(padLeft + w / 2, lx));
+
+  for (const cluster of clusters) {
+    const cx = cluster.reduce((sum, point) => sum + point.x, 0) / cluster.length;
+    const cy = cluster.reduce((sum, point) => sum + point.y, 0) / cluster.length;
+    const maxRows = Math.max(2, Math.min(cluster.length, Math.floor(Math.max(28, cy - 10) / 15)));
+    const goRight = cx < (padLeft + width - padRight) / 2;
+
+    cluster.forEach((point, index) => {
+      const col = Math.floor(index / maxRows);
+      const row = index % maxRows;
+      const colShift = col * Math.max(point.w + 6, 82);
+      point.dotX = cluster.length > 1 ? point.x + (index - (cluster.length - 1) / 2) * 4 : point.x;
+      point.lx = clampX(cx + (goRight ? colShift : -colShift), point.w);
+      point.ly = Math.max(13, cy - 16 - row * 15);
+
+      for (let attempt = 0; attempt < 18; attempt += 1) {
+        const box = {
+          left: point.lx - point.w / 2,
+          right: point.lx + point.w / 2,
+          top: point.ly - 12,
+          bottom: point.ly + 3,
+        };
+        if (!boxes.some((other) => boxesOverlap(box, other))) {
+          point.box = box;
+          boxes.push(box);
+          break;
+        }
+        point.ly -= 14;
+        if (point.ly < 13) {
+          point.ly = 13;
+          point.lx = clampX(point.lx + (goRight ? 64 : -64), point.w);
+        }
+      }
+      if (!point.box) {
+        point.box = {
+          left: point.lx - point.w / 2,
+          right: point.lx + point.w / 2,
+          top: point.ly - 12,
+          bottom: point.ly + 3,
+        };
+        boxes.push(point.box);
+      }
+    });
+  }
+
+  return points;
+}
+
 function elevTicks(minE, maxE) {
   const span = Math.max(100, maxE - minE);
   const steps = [50, 100, 200, 250, 500, 1000];
@@ -270,7 +630,7 @@ function elevTicks(minE, maxE) {
 }
 
 function renderProfile() {
-  const { profile, checkpoints, leader, norwegians, race } = state;
+  const { profile, checkpoints, leader, race } = state;
   const finish = race.finishPlace && race.finishPlace !== race.startPlace ? ` – ${race.finishPlace}` : "";
   $("profile-title").textContent = `${race.name} · ${race.startPlace || ""}${finish} · ${formatKm(race.distanceKm, 0)} km / +${race.elevationGain} m`;
 
@@ -278,7 +638,7 @@ function renderProfile() {
   const height = Math.max(200, $("profile-chart").clientHeight || 230);
   const padLeft = 58;
   const padRight = 52;
-  const padTop = 28;
+  const padTop = isNordics ? 44 : 36;
   const padBottom = 28;
   const { d, mapX, mapY, minE, maxE } = polyline(profile.samples, width, height, padLeft, padRight, padTop, padBottom);
   const area = d
@@ -318,53 +678,46 @@ function renderProfile() {
   if (!isNordics && raceLive && womenLeader?.distanceM != null && womenLeader.bib !== leader?.bib) {
     markers.push({ ...womenLeader, kind: "women" });
   }
-  const tracked = isNordics
-    ? [...(state.nordics?.women || []).slice(0, BOARD_LIMIT), ...(state.nordics?.men || []).slice(0, BOARD_LIMIT)]
-    : norwegians;
-  for (const runner of tracked) {
-    if (!raceLive || runner.distanceM == null) continue;
-    if (!isNordics && leader && runner.bib === leader.bib) continue;
-    if (!isNordics && womenLeader && runner.bib === womenLeader.bib) continue;
-    markers.push({ ...runner, kind: runner.country === "NO" ? "no" : "nordic" });
+  if (isNordics) {
+    const tracked = [
+      ...(state.nordics?.women || []).slice(0, NORDICS_BOARD_LIMIT),
+      ...(state.nordics?.men || []).slice(0, NORDICS_BOARD_LIMIT),
+    ];
+    for (const runner of tracked) {
+      if (!raceLive || runner.distanceM == null) continue;
+      markers.push({ ...runner, kind: runner.country === "NO" ? "no" : "nordic" });
+    }
   }
 
-  const grouped = new Map();
-  for (const marker of markers) {
-    const bucket = Math.round(marker.distanceM / 400);
-    if (!grouped.has(bucket)) grouped.set(bucket, []);
-    grouped.get(bucket).push(marker);
-  }
-
-  const dots = [...grouped.values()]
-    .flatMap((group) =>
-      group.map((marker, index) => {
-        const x = mapX(marker.distanceM);
-        const y = mapY(elevationAt(profile.samples, marker.distanceM)) - 2;
-        const ratio = profile.distance ? marker.distanceM / profile.distance : 0;
-        const textAnchor = ratio > 0.9 ? "end" : ratio < 0.1 ? "start" : "middle";
-        const fill = marker.kind === "leader" ? "#fafafa" : "transparent";
-        const labelY = y - 18 - index * 22;
-        const last = profileLastName(marker);
-        const isWinner = marker.kind === "leader" || marker.kind === "women";
-        const medalW = 16;
-        const gap = 3;
-        const nameW = last.length * 7.6;
-        const blockW = isWinner ? medalW + gap + nameW : nameW;
-        const left = textAnchor === "end" ? x - blockW : textAnchor === "start" ? x : x - blockW / 2;
-        const textX = isWinner ? left + medalW + gap : left;
-        const medal = isWinner ? goldMedalSvg(left + 7.2, labelY - 4) : "";
-        const mark =
-          marker.kind === "women"
-            ? `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="#fafafa" transform="rotate(45 ${x} ${y})" />`
-            : `<circle cx="${x}" cy="${y}" r="${marker.kind === "leader" ? 8 : 6}" fill="${fill}" stroke="#fafafa" stroke-width="2" />`;
-        return `
-          ${mark}
-          ${medal}
-          <text x="${textX.toFixed(1)}" y="${labelY}" text-anchor="start" fill="#fafafa" font-size="13" font-weight="700" font-family="Inter, sans-serif">${escapeXml(last)}</text>
-        `;
-      }),
-    )
+  const labels = layoutProfileLabels(markers, mapX, mapY, profile, { width, padLeft, padRight });
+  const stems = labels
+    .map((item) => {
+      const x = item.dotX ?? item.x;
+      const y = item.y;
+      if (Math.abs(item.lx - x) <= 8 && item.ly >= y - 22) return "";
+      return `<path d="M${x.toFixed(1)} ${(y - 7).toFixed(1)} V${(item.ly + 3).toFixed(1)} H${item.lx.toFixed(1)}" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1" />`;
+    })
     .join("");
+  const marks = labels
+    .map((item) => {
+      const x = item.dotX ?? item.x;
+      const y = item.y;
+      const fill = item.marker.kind === "leader" ? "#fafafa" : "transparent";
+      if (item.marker.kind === "women") {
+        return `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="#fafafa" transform="rotate(45 ${x} ${y})" />`;
+      }
+      return `<circle cx="${x}" cy="${y}" r="${item.marker.kind === "leader" ? 8 : 6}" fill="${fill}" stroke="#fafafa" stroke-width="2" />`;
+    })
+    .join("");
+  const names = labels
+    .map((item) => {
+      const left = item.lx - item.w / 2;
+      const medal = item.medal ? goldMedalSvg(left + 7.2, item.ly - 4) : "";
+      const textX = item.medal ? left + 19 : left;
+      return `${medal}<text x="${textX.toFixed(1)}" y="${item.ly}" text-anchor="start" fill="#fafafa" stroke="#0a0a0a" stroke-width="3.5" paint-order="stroke fill" font-size="12" font-weight="700" font-family="Inter, sans-serif">${escapeXml(item.text)}</text>`;
+    })
+    .join("");
+  const dots = `${stems}${marks}${names}`;
 
   $("profile-chart").innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">
@@ -408,18 +761,6 @@ function mapRunnersToPlot() {
   };
   add(state.leader, "leader");
   add(state.womenLeader, "women");
-  const focus = isNordics ? state.nordics?.all || [] : state.norwegians || [];
-  for (const runner of focus) {
-    add(runner, runner.country === "NO" || runner.countries?.includes("NO") ? "no" : "nordic");
-  }
-  if (!isNordics) {
-    for (const runner of state.nordics?.all || []) {
-      add(runner, runner.country === "NO" || runner.countries?.includes("NO") ? "no" : "nordic");
-    }
-  }
-  for (const runner of [...(state.women || []).slice(0, 5), ...(state.leaderboard || []).slice(0, 5)]) {
-    add(runner, "field");
-  }
   return out;
 }
 
@@ -495,7 +836,7 @@ function ensureLiveMap(canvas) {
   L.tileLayer("/tiles/hillshade/{z}/{y}/{x}", {
     maxZoom: 16,
     pane: "hillshade",
-    opacity: 0.42,
+    opacity: 0.22,
     attribution: "",
   }).addTo(liveMap);
 
@@ -557,17 +898,17 @@ function renderMap() {
     const latlngs = state.map.track.map((point) => [point.lat, point.lng]);
     L.polyline(latlngs, {
       pane: "route",
-      color: "#0a0a0a",
-      weight: 9,
-      opacity: 0.72,
+      color: "#ffffff",
+      weight: 4,
+      opacity: 0.45,
       lineJoin: "round",
       lineCap: "round",
     }).addTo(liveMapOverlays);
     L.polyline(latlngs, {
       pane: "route",
-      color: "#fafafa",
-      weight: 3.5,
-      opacity: 1,
+      color: "#fff8f2",
+      weight: 1.75,
+      opacity: 0.95,
       lineJoin: "round",
       lineCap: "round",
     }).addTo(liveMapOverlays);
@@ -578,11 +919,11 @@ function renderMap() {
       const labeled = index === 0 || index === checkpoints.length - 1 || index % labelEvery === 0;
       const mark = L.circleMarker([point.lat, point.lng], {
         pane: "route",
-        radius: labeled ? 5 : 3,
-        color: "#fafafa",
-        weight: 2,
-        fillColor: "#0a0a0a",
-        fillOpacity: 0.9,
+        radius: labeled ? 4 : 2.5,
+        color: "#ffffff",
+        weight: 1.5,
+        fillColor: "#fff8f2",
+        fillOpacity: 0.92,
       }).addTo(liveMapOverlays);
       if (labeled) {
         mark.bindTooltip(checkpointLabel(point.shortName) || point.shortName, {
@@ -619,19 +960,30 @@ function render(next) {
   state = next;
   if ($("watch-race")) $("watch-race").textContent = watchRaceLabel();
   document.title = watchPartyTitle();
-  renderBoard();
-  renderChips();
-  renderProfile();
-  renderMap();
+  if (!isWorstCase) {
+    renderBoard();
+    renderChips();
+    renderTicker();
+    renderProfile();
+    try {
+      renderMap();
+    } catch (error) {
+      console.error("Kart-feil", error);
+    }
+  }
   tickClock();
 }
 
 async function refresh() {
-  const response = await fetch(
-    `/api/overlay?year=${encodeURIComponent(year)}&race=${encodeURIComponent(raceId)}`,
-  );
-  if (!response.ok) throw new Error("API-feil");
-  render(await response.json());
+  try {
+    const response = await fetch(
+      `/api/overlay?year=${encodeURIComponent(year)}&race=${encodeURIComponent(raceId)}`,
+    );
+    if (!response.ok) throw new Error("API-feil");
+    render(await response.json());
+  } catch (error) {
+    if (!isWorstCase) console.error(error);
+  }
 }
 
 setInterval(tickClock, 250);
